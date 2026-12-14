@@ -1,0 +1,47 @@
+# Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+dependency-reduced-pom.xml
+pom.xml.versionsBackup
+release.properties
+
+# Java
+*.class
+hs_err_pid*.log
+replay_pid*.log
+
+# IntelliJ IDEA
+.idea/
+*.iml
+*.iws
+*.ipr
+out/
+
+# Eclipse / STS
+.classpath
+.project
+.settings/
+.factorypath
+bin/
+
+# VS Code
+.vscode/
+
+# Log và file tạm
+*.log
+logs/
+*.tmp
+*.bak
+*.swp
+
+# Cấu hình riêng trên máy, có thể chứa mật khẩu
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+
+# Hệ điều hành
+.DS_Store
+Thumbs.db
+Desktop.ini

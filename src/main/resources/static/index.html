@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản lý sinh viên</title>
+<style>
+  * { box-sizing: border-box; }
+  body { font: 15px/1.5 system-ui, sans-serif; color: #1f2933; background: #f4f6f8; margin: 0; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 24px; margin: 0 0 16px; }
+  h2 { font-size: 17px; margin: 0 0 12px; }
+  section { background: #fff; border: 1px solid #dde3e9; border-radius: 8px; padding: 16px; margin-bottom: 16px; }
+  .fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+  label { display: block; font-size: 13px; font-weight: 600; }
+  input, select { width: 100%; padding: 8px; margin-top: 4px; font: inherit; border: 1px solid #b8c2cc; border-radius: 6px; background: #fff; }
+  button { font: inherit; padding: 7px 14px; border: 1px solid #b8c2cc; border-radius: 6px; background: #fff; cursor: pointer; }
+  button.primary { background: #1d5fa8; border-color: #1d5fa8; color: #fff; }
+  button.danger { color: #b42318; border-color: #e3aaa5; }
+  .actions { display: flex; gap: 8px; margin-top: 14px; }
+  #message { min-height: 22px; margin: 10px 0 0; color: #18693a; }
+  #message.error { color: #b42318; }
+  .table-wrap { overflow-x: auto; margin-top: 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 9px 8px; border-bottom: 1px solid #e4e9ee; white-space: nowrap; }
+  th { font-size: 13px; color: #52606d; }
+  td button + button { margin-left: 6px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Quản lý sinh viên</h1>
+
+  <section>
+    <h2 id="formTitle">Thêm sinh viên</h2>
+    <form id="form">
+      <div class="fields">
+        <label>Mã sinh viên * <input name="studentCode" required maxlength="20"></label>
+        <label>Họ và tên * <input name="fullName" required maxlength="100"></label>
+        <label>Ngày sinh * <input name="dateOfBirth" type="date" required></label>
+        <label>Giới tính *
+          <select name="gender" required>
+            <option value="MALE">Nam</option>
+            <option value="FEMALE">Nữ</option>
+            <option value="OTHER">Khác</option>
+          </select>
+        </label>
+        <label>Lớp * <input name="className" required maxlength="50"></label>
+        <label>Email <input name="email" type="email" maxlength="100"></label>
+        <label>Số điện thoại <input name="phone" type="tel" maxlength="15"></label>
+      </div>
+      <div class="actions">
+        <button class="primary" id="submit">Thêm</button>
+        <button type="button" id="cancel" hidden>Huỷ sửa</button>
+      </div>
+      <p id="message" role="status"></p>
+    </form>
+  </section>
+
+  <section>
+    <label>Tìm kiếm <input id="keyword" type="search" placeholder="Mã, họ tên hoặc lớp"></label>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr><th>Mã SV</th><th>Họ và tên</th><th>Ngày sinh</th><th>Giới tính</th><th>Lớp</th><th>Email</th><th>Điện thoại</th><th></th></tr>
+        </thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+const API = '/api/students';
+const GENDERS = { MALE: 'Nam', FEMALE: 'Nữ', OTHER: 'Khác' };
+const $ = id => document.getElementById(id);
+const form = $('form');
+let editingId = null;
+let loadSeq = 0;
+
+async function request(url, method = 'GET', body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body && JSON.stringify(body)
+  });
+  if (res.status === 204) return null;
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || 'Có lỗi xảy ra');
+  return data;
+}
+
+function showMessage(text, isError = false) {
+  $('message').textContent = text;
+  $('message').classList.toggle('error', isError);
+}
+
+function button(text, className, onClick) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.className = className;
+  b.onclick = onClick;
+  return b;
+}
+
+async function load() {
+  const seq = ++loadSeq;
+  try {
+    const students = await request(`${API}?keyword=${encodeURIComponent($('keyword').value)}`);
+    if (seq !== loadSeq) return; // đã có lần tìm mới hơn
+    $('rows').replaceChildren(...students.map(toRow));
+    if (!students.length) {
+      const cell = $('rows').insertRow().insertCell();
+      cell.colSpan = 8;
+      cell.textContent = 'Không có sinh viên nào';
+    }
+  } catch (e) {
+    showMessage(e.message, true);
+  }
+}
+
+function toRow(s) {
+  const tr = document.createElement('tr');
+  const date = s.dateOfBirth.split('-').reverse().join('/');
+  for (const value of [s.studentCode, s.fullName, date, GENDERS[s.gender], s.className, s.email, s.phone]) {
+    tr.insertCell().textContent = value ?? '';
+  }
+  tr.insertCell().append(
+    button('Sửa', '', () => startEdit(s)),
+    button('Xoá', 'danger', () => remove(s))
+  );
+  return tr;
+}
+
+function startEdit(s) {
+  setMode(s.id);
+  for (const field of form.querySelectorAll('[name]')) field.value = s[field.name] ?? '';
+  showMessage('');
+  form.scrollIntoView({ behavior: 'smooth' });
+}
+
+function setMode(id) {
+  editingId = id;
+  form.reset();
+  $('formTitle').textContent = id ? 'Sửa sinh viên' : 'Thêm sinh viên';
+  $('submit').textContent = id ? 'Lưu' : 'Thêm';
+  $('cancel').hidden = !id;
+}
+
+async function remove(s) {
+  if (!confirm(`Xoá sinh viên ${s.studentCode} - ${s.fullName}?`)) return;
+  try {
+    await request(`${API}/${s.id}`, 'DELETE');
+    if (editingId === s.id) setMode(null);
+    showMessage('Đã xoá sinh viên');
+    load();
+  } catch (e) {
+    showMessage(e.message, true);
+  }
+}
+
+form.onsubmit = async event => {
+  event.preventDefault();
+  const body = Object.fromEntries(new FormData(form));
+  const id = editingId;
+  $('submit').disabled = true;
+  try {
+    await request(id ? `${API}/${id}` : API, id ? 'PUT' : 'POST', body);
+    setMode(null);
+    showMessage(id ? 'Đã cập nhật sinh viên' : 'Đã thêm sinh viên');
+    load();
+  } catch (e) {
+    showMessage(e.message, true);
+  } finally {
+    $('submit').disabled = false;
+  }
+};
+
+$('cancel').onclick = () => { setMode(null); showMessage(''); };
+$('keyword').oninput = load;
+load();
+</script>
+</body>
+</html>
